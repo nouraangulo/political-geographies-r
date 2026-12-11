@@ -1,0 +1,285 @@
+---
+title: "Political Geographies in R Workshop @ The Empirical Reasoning Center"
+author: "Noura Angulo"
+date: "April 20, 2026"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+```{r}
+# install.packages(c())
+library(tidyverse) # manipulating data and plotting
+library(tigris) # accessing county and state shapes
+library(sf) # working with spatial data - projecting / spatial operations
+```
+
+## Load & inspect election data
+
+```{r}
+countypres <- read.csv('countypres.csv', stringsAsFactors = T)
+
+head(countypres) # first six rows
+
+tail(countypres) # last six rows
+```
+
+## Transformation
+
+```{r}
+countypres <- countypres %>% 
+  mutate(dem_share = democrat / total,
+         rep_share = republican / total)
+```
+
+```{r}
+countypres <- countypres %>% 
+  mutate(county_fips = str_pad(as.character(county_fips), width = 5, pad = "0"))
+
+head(countypres)
+tail(countypres)
+```
+
+## Compute partisan shift
+
+```{r}
+shift <- countypres %>%
+  select(year, county_fips, dem_share) %>% # why select?
+  pivot_wider(names_from = year, values_from = dem_share, names_prefix = "dem_")
+
+head(shift)
+
+shift <- shift %>%
+  mutate(shift = dem_2020 - dem_2016)
+
+shift
+```
+
+## Bringing in spatial data
+
+```{r}
+options(tigris_use_cache = TRUE)  
+
+counties <- counties(cb = TRUE, resolution = "20m", year = 2020)
+```
+
+## Join spatial + tabular data
+
+```{r}
+head(counties)
+
+counties <- counties %>%
+  mutate(county_fips = paste(STATEFP, COUNTYFP, sep = "")) # construct the FIPS join key
+
+map <- counties %>%
+  left_join(shift, by = "county_fips")
+
+head(counties) # turns out there's a FIPS variable - it's called "GEOID"
+
+map <- counties %>% # using GEOID instead:
+  left_join(shift, by = c("GEOID" = "county_fips")) 
+```
+
+## Building our choropleth map
+
+```{r}
+ggplot(map) + 
+  geom_sf(aes(fill = shift), color = NA)
+```
+
+```{r}
+map <- map %>% filter(!STATEFP %in% c("02", "15", "72")) # exclude Alaska, Hawaii, PR
+
+ggplot(map) + 
+  geom_sf(aes(fill = shift), color = NA)
+```
+
+```{r}
+ggplot(map) + 
+  geom_sf(aes(fill = shift), color = NA) +
+   scale_fill_distiller(palette = "RdBu") # do we see any issues here?
+
+boxplot(map$shift) # distribution of shift variable
+
+ggplot(map) + 
+  geom_sf(aes(fill = shift), color = NA) +
+   scale_fill_distiller(
+     palette = "RdBu", 
+     direction = 1,
+     limits = c(-0.3, 0.3))
+```
+
+```{r}
+ggplot(map) + 
+  geom_sf(aes(fill = shift), color = NA) +
+   scale_fill_distiller(
+     palette = "RdBu", 
+     direction = 1,
+     limits = c(-0.2, 0.2)) # NAs
+
+ggplot(map) + 
+  geom_sf(aes(fill = shift), color = NA) +
+   scale_fill_distiller(
+     palette = "RdBu", 
+     direction = 1,
+     limits = c(-0.2, 0.2),
+     oob = scales::squish) # NAs "squished" to upper/lower limit
+```
+
+```{r}
+ggplot(map) +
+  geom_sf(aes(fill = shift), color = NA) +
+  scale_fill_distiller(
+    palette = "RdBu",
+    direction = 1,
+    limits = c(-0.2, 0.2),
+    oob = scales::squish,
+    labels = scales::percent) + # rest is either labels or theme
+  labs(title = "County-Level Partisan Shift, 2016–2020",
+       caption = "Source: MIT Election Data + Science Lab",
+       fill="Shift in Dem\nVote Share") +
+  theme_void() +
+  theme(legend.position = "right")
+```
+
+## Adding state boundaries
+
+```{r}
+states <- states(cb = T, resolution = "20m", year = 2020) # tigris also has a states() function
+states <- states %>% filter(!STATEFP %in% c("02", "15", "72"))
+
+ggplot(map) +
+  geom_sf(aes(fill = shift), color = NA) +
+  geom_sf(data = states, color = "black", fill = NA) + 
+  scale_fill_distiller(
+    palette = "RdBu",
+    direction = 1,
+    limits = c(-0.2, 0.2),
+    oob = scales::squish,
+    labels = scales::percent) +
+  labs(title = "County-Level Partisan Shift, 2016–2020",
+       caption = "Source: MIT Election Data + Science Lab",
+       fill="Shift in Dem\nVote Share") +
+  theme_void() +
+  theme(legend.position = "right")
+```
+
+```{r}
+# what state are you interested in looking at more closely?
+ggplot(map %>% filter(STATE_NAME == "Texas")) +
+  geom_sf(aes(fill = shift), color = NA) +
+  scale_fill_distiller(
+    palette = "RdBu",
+    direction = 1, 
+    limits = c(-0.2, 0.2),
+    oob = scales::squish)
+
+# doesn't mean democrats won that county, also not that became more republican
+head(map)
+```
+
+## Your turn!
+
+Let's repeat the earlier steps, now with 2024 results included in our data.
+
+```{r}
+fulldata <- read.csv('fulldata.csv', stringsAsFactors = T)
+
+# repeat same steps
+fulldata <- fulldata %>% 
+  mutate(dem_share = democrat/total,
+         rep_share = republican/total)
+fulldata
+
+fulldata <- fulldata %>% 
+  pivot_wider(id_cols = county_fips,
+              names_from = year,
+              values_from = c(dem_share, rep_share))
+
+fulldata <- fulldata %>% mutate(county_fips = str_pad(county_fips, width = 5, pad = "0"))
+
+# left join and remove states
+mapcombined <- counties %>% left_join(fulldata, by = "county_fips")
+```
+
+```{r}
+# let's calculate who won
+mapcombined <- mapcombined %>% mutate(win2016 = ifelse(dem_share_2016 > rep_share_2016, "dem", "rep"),
+                                      win2020 = ifelse(dem_share_2020 > rep_share_2020, "dem", "rep"),
+                                      win2024 = ifelse(dem_share_2024 > rep_share_2024, "dem", "rep")
+                                      )
+
+ggplot(mapcombined) + geom_sf(aes(fill = win2016)) + scale_fill_manual(values = c("blue", "red"))
+```
+
+```{r}
+newmap <- mapcombined %>%
+  mutate(
+    trend = case_when(
+      win2016 == "dem" & win2020 == "dem" & win2024 == "dem" ~ "dem → dem → dem (1)",
+      win2016 == "rep" & win2020 == "rep" & win2024 == "rep" ~ "rep → rep → rep (2)",
+      
+      win2016 == "dem" & win2020 == "dem" & win2024 == "rep" ~ "dem → dem → rep (3)",
+      win2016 == "dem" & win2020 == "rep" & win2024 == "rep" ~ "dem → rep → rep (4)",
+      
+      win2016 == "rep" & win2020 == "rep" & win2024 == "dem" ~ "rep → rep → dem (5)",
+      win2016 == "rep" & win2020 == "dem" & win2024 == "dem" ~ "rep → dem → dem (6)",
+      
+      win2016 == "dem" & win2020 == "rep" & win2024 == "dem" ~ "dem → rep → dem (7)",
+      win2016 == "rep" & win2020 == "dem" & win2024 == "rep" ~ "rep → dem → rep (8)"
+    )
+  )
+
+ggplot() +
+  geom_sf(data = newmap, aes(fill = trend), color = NA) +
+  geom_sf(data = states, color = "black", fill = NA)
+```
+
+## If time allows:
+
+We can add U.S. cities as points on the map!
+
+```{r}
+install.packages('maps')
+library(maps)
+
+data(us.cities)
+head(us.cities)
+
+cleancities <- us.cities %>% filter( )
+
+# map who won in 2016 with state boundaries and cities, you an use geom_point for cities
+
+
+
+```
+
+Let's review the code used to clean the raw data, keeping the years 2016, 2020, and 2024:
+
+```{r}
+rawdata <- read.csv("rawdata.csv", stringsAsFactors = T)
+rawdata
+
+filtered <- rawdata %>%
+  filter(party %in% c("DEMOCRAT", "REPUBLICAN"),  year >= 2016)
+
+data <- filtered %>%
+  group_by(year, county_fips, party) %>%
+  filter(if (any(mode == "TOTAL")) mode == "TOTAL" else TRUE) %>%
+  summarize(
+    votes = sum(candidatevotes, na.rm = TRUE),
+    total = first(totalvotes)
+  ) %>%
+  ungroup()
+
+data <- data %>% 
+  pivot_wider(names_from = party, values_from = votes) %>% 
+  rename(democrat = DEMOCRAT,
+         republican = REPUBLICAN)
+
+write.csv(data, "fulldata_cleaned.csv", row.names = F)
+```

@@ -2,8 +2,6 @@
 
 Materials for a hands-on workshop I designed and taught at the Empirical Reasoning Center in April 2026. Participants turn county election returns into maps of how America's political geography shifted across the 2016, 2020 and 2024 presidential elections.
 
-Workshop page with a step-by-step walkthrough: https://nouraangulo.github.io/workshop.html
-
 ## Files
 
 | File | What it is |

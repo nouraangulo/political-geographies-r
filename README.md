@@ -6,7 +6,7 @@ Materials for a hands-on workshop I designed and taught at the Empirical Reasoni
 
 | File | What it is |
 |---|---|
-| `Political Geographies (ERC).Rmd` | The workshop notebook, in the order we work through it |
+| `Political Geographies (ERC).Rmd` | The workshop notebook |
 | `countypres.csv` | County Democratic and Republican votes for 2016 and 2020 (used for the main map) |
 | `fulldata.csv` | The same, with 2024 added (used in the "your turn" exercise) |
 | `rawdata.csv` | The raw county returns the two files above were cleaned from |
